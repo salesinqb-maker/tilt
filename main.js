@@ -1,8 +1,8 @@
 // TILT — a marble run.
 // One mechanic: tilt the board, roll the steel ball to the ring. The pits swallow you.
 // No physics engine: a ball on a plane is two numbers, and the board is a grid.
-import * as THREE from './vendor/three.module.js';
-import { LEVELS, buildLayout } from './layout.js';
+import * as THREE from './vendor/three.module.js?v=3';
+import { LEVELS, buildLayout } from './layout.js?v=3';
 
 // ---------------------------------------------------------------- tuning
 const BALL_R = 0.32;
@@ -67,8 +67,8 @@ const vel = new THREE.Vector2(0, 0);
 let state = 'idle';                    // idle | play | falling | won | done
 let fallT = 0, levelT = 0, coinsTaken = 0, coinsTotal = 0, runT = 0;
 
-const TILT_MAX = 0.13;        // radians of visible board tilt at full stick (~7.5 deg)
-const TILT_EASE = 14;         // how fast the board catches up to the stick
+const TILT_MAX = 0.20;        // radians of visible board tilt at full stick (~11.5 deg)
+const TILT_EASE = 18;         // how fast the board catches up to the stick
 const tiltCur = new THREE.Vector2(0, 0);   // eased tilt actually drawn
 const tiltTarget = new THREE.Vector2(0, 0); // this frame's stick
 
@@ -396,6 +396,7 @@ function step(dt) {
   tiltCur.lerp(tiltTarget, 1 - Math.exp(-TILT_EASE * dt));
   rig.rotation.z = -tiltCur.x * TILT_MAX;    // +x stick drops the +x edge
   rig.rotation.x = tiltCur.y * TILT_MAX;     // +z stick drops the +z edge
+  camera.rotation.z = tiltCur.x * TILT_MAX * 0.45;   // the eye leans too, or the plane reads flat
 
   // gentle idle animation for coins + goal
   if (world) {
