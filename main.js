@@ -45,6 +45,11 @@ voidPlane.position.y = -2.6;
 scene.add(voidPlane);
 
 // ---------------------------------------------------------------- level state
+// The rig is what actually tilts: board, walls, coins, goal and the ball all hang off it, so a
+// tilt moves the world under the ball instead of faking an acceleration on a flat board.
+const rig = new THREE.Group();
+scene.add(rig);
+
 let world = null;             // THREE.Group for the current level
 let layout = null;
 let n = 7, half = 3.5;
@@ -55,12 +60,17 @@ const ball = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0xe4ebf7, metalness: 0.82, roughness: 0.22 })
 );
 ball.castShadow = true;
-scene.add(ball);
+rig.add(ball);
 
 const pos = new THREE.Vector2(0, 0);   // x, z on the board
 const vel = new THREE.Vector2(0, 0);
 let state = 'idle';                    // idle | play | falling | won | done
 let fallT = 0, levelT = 0, coinsTaken = 0, coinsTotal = 0, runT = 0;
+
+const TILT_MAX = 0.13;        // radians of visible board tilt at full stick (~7.5 deg)
+const TILT_EASE = 14;         // how fast the board catches up to the stick
+const tiltCur = new THREE.Vector2(0, 0);   // eased tilt actually drawn
+const tiltTarget = new THREE.Vector2(0, 0); // this frame's stick
 
 const keys = Object.create(null);
 const touch = new THREE.Vector2(0, 0);
@@ -73,7 +83,7 @@ function disposeWorld() {
     if (o.geometry) o.geometry.dispose();
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
   });
-  scene.remove(world);
+  rig.remove(world);
   world = null;
 }
 
@@ -85,7 +95,7 @@ function buildLevel(index) {
   half = n / 2;
 
   world = new THREE.Group();
-  scene.add(world);
+  rig.add(world);
 
   // --- tiles as one instanced mesh, two subtle shades for a checkerboard read
   const floor = [];
@@ -145,7 +155,7 @@ function buildLevel(index) {
   });
 
   // --- camera framing + sun shadow box for this board size
-  const dist = n * 1.7 + 3.2;
+  const dist = n * 1.85 + 3.4;
   camera.position.set(0, dist * 0.8, dist * 0.64);
   camera.lookAt(0, 0, 0.25);
   const s = n * 0.75 + 2;
@@ -167,6 +177,7 @@ function buildLevel(index) {
 function respawn() {
   pos.set(layout.start.x - half + 0.5, layout.start.z - half + 0.5);
   vel.set(0, 0);
+  tiltTarget.set(0, 0);
   fallT = 0;
   ball.position.set(pos.x, BALL_R, pos.y);
   ball.rotation.set(0, 0, 0);
@@ -322,6 +333,7 @@ function step(dt) {
     ax += touch.x; az += touch.y;
     const mag = Math.hypot(ax, az);
     if (mag > 1) { ax /= mag; az /= mag; }
+    tiltTarget.set(ax, az);
 
     vel.x += ax * ACCEL * dt;
     vel.y += az * ACCEL * dt;
@@ -378,6 +390,13 @@ function step(dt) {
     advanceAfterWin(dt);
   }
 
+  // The board rocks with the stick — eased, and it settles flat when nothing is held (also
+  // while falling / won, where tiltTarget is zeroed below).
+  if (state !== 'play') tiltTarget.set(0, 0);
+  tiltCur.lerp(tiltTarget, 1 - Math.exp(-TILT_EASE * dt));
+  rig.rotation.z = -tiltCur.x * TILT_MAX;    // +x stick drops the +x edge
+  rig.rotation.x = tiltCur.y * TILT_MAX;     // +z stick drops the +z edge
+
   // gentle idle animation for coins + goal
   if (world) {
     world.userData.coins?.forEach((m, i) => {
@@ -423,6 +442,7 @@ window.__TILT = {
     pits: layout.grid.flat().filter(v => v === 1).length,
     goal: layout.goal, start: layout.start,
     ball: { x: ball.position.x, y: ball.position.y, z: ball.position.z },
+    tilt: { x: rig.rotation.x, z: rig.rotation.z },
   }),
   key: (code, down) => { keys[code] = !!down; },
   next: () => buildLevel(Math.min(levelIndex + 1, LEVELS.length - 1)),
