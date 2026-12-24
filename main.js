@@ -155,7 +155,12 @@ function buildLevel(index) {
   });
 
   // --- camera framing + sun shadow box for this board size
-  const dist = n * 1.85 + 3.4;
+  // Board size sets the landscape framing; a portrait phone needs more distance so the board's
+  // left and right edges stay inside the narrow horizontal FOV.
+  const fv = camera.fov * Math.PI / 180;
+  const distV = n * 1.85 + 3.4;
+  const distH = (n / 2 + 0.7) / (Math.tan(fv / 2) * camera.aspect) * 1.08;
+  const dist = Math.max(distV, distH);
   camera.position.set(0, dist * 0.8, dist * 0.64);
   camera.lookAt(0, 0, 0.25);
   const s = n * 0.75 + 2;
@@ -452,6 +457,18 @@ window.__TILT = {
   // test helpers: drop the ball on a tile (or on the goal) without walking it there
   place: (x, z) => { pos.set(x - half + 0.5, z - half + 0.5); vel.set(0, 0); },
   start: () => startGame(),
+  cornersInView: () => {
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+    let maxX = 0, maxY = 0;
+    const v = new THREE.Vector3();
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      v.set(sx * (half + 0.35), 0, sz * (half + 0.35)).project(camera);
+      maxX = Math.max(maxX, Math.abs(v.x));
+      maxY = Math.max(maxY, Math.abs(v.y));
+    }
+    return { maxX: +maxX.toFixed(3), maxY: +maxY.toFixed(3), fitsX: maxX <= 1, fitsY: maxY <= 1 };
+  },
   // drive one frame by hand: a hidden tab (headless, background) gets no rAF, so tests need
   // to advance the simulation themselves
   tick: (dt) => { step(dt); renderer.render(scene, camera); if (state === 'play') el.time.textContent = fmtT(levelT); },
